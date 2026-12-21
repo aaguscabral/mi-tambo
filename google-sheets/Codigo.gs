@@ -106,6 +106,7 @@ function sincronizar(p) {
 function escribirPlanilla(p) {
   escribirTabla('Vacas', p.vacas);
   escribirTabla('Historial', p.historial);
+  if (p.campos) escribirTabla('Campos', p.campos);
   const info = hoja('Info');
   info.clear();
   info.getRange(1, 1, 3, 2).setValues([

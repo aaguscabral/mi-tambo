@@ -23,6 +23,13 @@
   // "nd" = cargada solo con la caravana (por ejemplo, pasada del cuaderno), sin decir si está en ordeñe o seca
   const INICIAL_TXT = Object.assign({ nd: 'Sin datos' }, INICIAL);
 
+  // Campos de cría aparte del tambo: solo se anotan cantidades
+  const CAMPOS = {
+    el73: { nombre: 'El 73', cats: [['vacas', 'Vacas'], ['terneros', 'Terneros'], ['toros', 'Toros']] },
+    melo: { nombre: 'Melo', cats: [['vacas', 'Vacas'], ['terneros', 'Terneros'], ['toros', 'Toros']], aparte: [['vaquillonas', 'Vaquillonas', 'Son del tambo']] },
+  };
+  const catsDe = k => CAMPOS[k].cats.concat(CAMPOS[k].aparte || []);
+
   // ================== Fechas ==================
   const pad = n => String(n).padStart(2, '0');
   const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
@@ -68,13 +75,16 @@
   const $ = sel => document.querySelector(sel);
 
   // ================== Datos (guardados en el celular) ==================
-  function datosVacios() { return { version: 1, vacas: [], eventos: [], ultimaExportacion: null }; }
+  function datosVacios() { return { version: 1, vacas: [], eventos: [], campos: {}, ultimaExportacion: null }; }
   function cargarDatos() {
     try {
       const t = localStorage.getItem(CLAVE_DATOS);
       if (t) {
         const d = JSON.parse(t);
-        if (d && Array.isArray(d.vacas) && Array.isArray(d.eventos)) return d;
+        if (d && Array.isArray(d.vacas) && Array.isArray(d.eventos)) {
+          if (!d.campos || typeof d.campos !== 'object') d.campos = {};
+          return d;
+        }
       }
     } catch (e) { console.error(e); }
     return datosVacios();
@@ -210,6 +220,7 @@
     else if (p[0] === 'mas') html = pantallaMas();
     else if (p[0] === 'avisos') html = pantallaAvisos();
     else if (p[0] === 'conectar') html = pantallaConectar(p[1] || '');
+    else if (p[0] === 'campo' && CAMPOS[p[1]]) html = pantallaCampo(p[1]);
     else if (p[0] === 'vaca') {
       const v = vacaPorId(p[1]);
       if (!v) html = pantallaNoEncontrada();
@@ -339,6 +350,9 @@
     const detalleTerneros = hembras || machos ? '<span class="nom">' + hembras + ' ♀ hembras · ' + machos + ' ♂ machos</span>' : '';
     return '<div class="resumen">' + cuadros +
       '<div class="cuadro ancho tono-ordene"><span class="num">' + terneros + '</span><span class="nom">Terneros nacidos en ' + anio + '</span>' + detalleTerneros + '</div>' +
+      '<p class="subtitulo-resumen">Campos de cría</p>' +
+      Object.keys(CAMPOS).map(k => '<button class="cuadro campo" data-ir="/campo/' + k + '">' +
+        '<span class="nom-campo">🌾 ' + CAMPOS[k].nombre + '</span><span class="nom">' + totalCampo(k) + ' animales</span></button>').join('') +
       '</div>';
   }
   function dibujarLista() {
@@ -692,7 +706,76 @@
       '<h2>Sobre los datos</h2>' +
       '<p class="ayuda">Todo se guarda en este celular, aunque no haya internet. Para no perder nada, exportá a Excel una vez por semana y mandate el archivo por WhatsApp o mail.</p>' +
       '<p class="ayuda">Vacas cargadas: ' + vacasVigentes().length + ' · Registros: ' + datos.eventos.filter(e => !e.borrado).length + '</p>' +
-      '<p class="ayuda">Versión 6</p></main>';
+      '<p class="ayuda">Versión 7</p></main>';
+  }
+
+  // ================== Campos de cría (El 73, Melo) ==================
+  function totalCampo(k) {
+    const c = datos.campos[k] || {};
+    return catsDe(k).reduce((t, [cat]) => t + (Number(c[cat]) || 0), 0);
+  }
+  function guardarCantidad(k, cat, n) {
+    const ahora = new Date().toISOString();
+    const c = Object.assign({}, datos.campos[k] || {}, { id: 'campo-' + k, tipo: 'campo', campo: k, modificado: ahora });
+    c[cat] = n;
+    datos.campos[k] = c;
+    return persistir();
+  }
+  function pantallaCampo(k) {
+    const C = CAMPOS[k];
+    const valor = cat => Number((datos.campos[k] || {})[cat]) || 0;
+    function refrescar(msg) {
+      const tot = $('#totalCampo');
+      if (tot) tot.textContent = totalCampo(k);
+      const est = $('#estadoCampo');
+      if (est) est.textContent = msg || '';
+    }
+    function cambiar(cat, n) {
+      n = Math.max(0, Math.min(100000, Math.round(n)));
+      const inp = document.getElementById('c-' + cat);
+      if (inp) inp.value = n;
+      if (n === valor(cat)) return;
+      if (guardarCantidad(k, cat, n)) refrescar('✔ Guardado');
+    }
+    acciones = {
+      alMostrar() {
+        document.querySelectorAll('.num-campo').forEach(inp => {
+          inp.addEventListener('focus', () => setTimeout(() => inp.select(), 0));
+          inp.addEventListener('change', () => {
+            const n = parseInt(inp.value.replace(/\D/g, ''), 10);
+            if (isNaN(n)) { inp.value = valor(inp.dataset.cat); return; }
+            cambiar(inp.dataset.cat, n);
+          });
+          inp.addEventListener('keydown', e => { if (e.key === 'Enter') inp.blur(); });
+        });
+      },
+      sumar(b) { cambiar(b.dataset.cat, valor(b.dataset.cat) + 1); },
+      restar(b) { cambiar(b.dataset.cat, valor(b.dataset.cat) - 1); },
+    };
+    const tarjeta = ([cat, nombre, nota]) =>
+      '<div class="tarjeta-campo"><div class="cat-nombre">' + nombre + (nota ? ' <small>(' + nota + ')</small>' : '') + '</div>' +
+      '<div class="cat-control">' +
+      '<button class="mas-menos" data-accion="restar" data-cat="' + cat + '" aria-label="Uno menos">−</button>' +
+      '<input class="num-campo" id="c-' + cat + '" data-cat="' + cat + '" type="text" inputmode="numeric" autocomplete="off" value="' + valor(cat) + '" aria-label="Cantidad de ' + nombre + '">' +
+      '<button class="mas-menos" data-accion="sumar" data-cat="' + cat + '" aria-label="Uno más">+</button>' +
+      '</div></div>';
+    const act = (datos.campos[k] || {}).modificado;
+    return barra('', true) + '<main><h1 class="titulo">🌾 ' + C.nombre + '</h1>' +
+      '<p class="ayuda">Campo de cría. Acá se anotan solo las cantidades. Tocá <b>+</b> o <b>−</b>, o tocá el número y escribilo. Se guarda solo.</p>' +
+      C.cats.map(tarjeta).join('') +
+      (C.aparte ? C.aparte.map(a => '<h2>Aparte <small>(' + a[2].toLowerCase() + ')</small></h2>' + tarjeta([a[0], a[1]])).join('') : '') +
+      '<div class="total-campo">Total: <b id="totalCampo">' + totalCampo(k) + '</b> animales</div>' +
+      '<p class="ayuda" id="estadoCampo">' + (act ? 'Última vez que se cambió: ' + fmt(act.slice(0, 10)) : '') + '</p>' +
+      '</main>';
+  }
+  function tablaCampos() {
+    const filas = [];
+    for (const k of Object.keys(CAMPOS)) {
+      const c = datos.campos[k] || {};
+      for (const [cat, nombre] of catsDe(k)) filas.push([CAMPOS[k].nombre, nombre, Number(c[cat]) || 0, c.modificado ? ymd(new Date(c.modificado)) : '']);
+    }
+    const cols = [{ t: 'Campo', w: 10 }, { t: 'Categoría', w: 14 }, { t: 'Cantidad', w: 10, num: true }, { t: 'Actualizado', w: 13, fecha: true }];
+    return { cols, filas };
   }
 
   // ================== Google Sheets ==================
@@ -725,6 +808,7 @@
     return {
       vacas: datos.vacas.filter(v => !v.ejemplo && nuevo(v)),
       eventos: datos.eventos.filter(e => !ej.has(e.vacaId) && nuevo(e)),
+      campos: Object.values(datos.campos || {}).filter(nuevo),
     };
   }
   function textoSheets() {
@@ -732,7 +816,7 @@
     if (!c) return '';
     if (sincronizando) return '☁️ Copiando a Google Sheets…';
     const p = pendientesSheets(c);
-    const hay = p.vacas.length + p.eventos.length;
+    const hay = p.vacas.length + p.eventos.length + p.campos.length;
     if (hay && c.ultimoError) return '☁️ Google Sheets: ' + hay + ' cambio(s) sin copiar. Se copian solos cuando haya internet.';
     if (c.ultimoExito) return '☁️ Copiado en Google Sheets ' + haceRato(c.ultimoExito);
     return '☁️ Google Sheets: todavía no se copió';
@@ -754,7 +838,12 @@
       }
     }
     mezclar(datos.vacas, remVacas);
-    mezclar(datos.eventos, remEventos);
+    for (const r of remEventos) {
+      if (!r || r.tipo !== 'campo' || !CAMPOS[r.campo]) continue;
+      const loc = datos.campos[r.campo];
+      if (!loc || (r.modificado || '') > (loc.modificado || '')) { datos.campos[r.campo] = r; cambios++; }
+    }
+    mezclar(datos.eventos, remEventos.filter(r => r && r.tipo !== 'campo'));
     cambios += unificarCaravanasRepetidas();
     if (cambios) persistir();
     return cambios;
@@ -789,7 +878,8 @@
       fechas: cols.map((c, i) => c.fecha ? i : -1).filter(i => i >= 0),
       numeros: cols.map((c, i) => c.num ? i : -1).filter(i => i >= 0),
     });
-    return { vacas: conv(colVacas, filasVacas), historial: conv(colHist, filasHist) };
+    const tc = tablaCampos();
+    return { vacas: conv(colVacas, filasVacas), historial: conv(colHist, filasHist), campos: conv(tc.cols, tc.filas) };
   }
   let sincronizando = false, otraVez = false, timerSync = null;
   function programarSync(ms) {
@@ -808,10 +898,10 @@
     try {
       const marca = new Date().toISOString();
       const env = pendientesSheets(c);
-      const r = await llamarSheets(c.url, { accion: 'sincronizar', desde: c.desde || 0, vacas: env.vacas, eventos: env.eventos });
+      const r = await llamarSheets(c.url, { accion: 'sincronizar', desde: c.desde || 0, vacas: env.vacas, eventos: env.eventos.concat(env.campos) });
       if (!confSheets() || confSheets().url !== c.url) return false;   // se desconectó mientras tanto
       recibidos = fusionar(r.vacas || [], r.eventos || []);
-      if (env.vacas.length || env.eventos.length || recibidos || !c.planillaOk) {
+      if (env.vacas.length || env.eventos.length || env.campos.length || recibidos || !c.planillaOk) {
         await llamarSheets(c.url, Object.assign({ accion: 'planilla' }, tablasParaSheets()));
       }
       const c2 = confSheets();
@@ -1026,6 +1116,21 @@
       n++;
       plan.eventosNuevos.push(Object.assign({ id: uid(), vacaId: v.id }, ev, { creado: ahora.replace('Z', String(n).padStart(5, '0') + 'Z'), modificado: ahora }));
     }
+    plan.campos = {};
+    const wsCampos = hoja('campos');
+    if (wsCampos) {
+      for (const f of XLSX.utils.sheet_to_json(wsCampos, { raw: true, defval: '' })) {
+        const o = {}; Object.keys(f).forEach(t => { o[normTxt(t)] = f[t]; });
+        const k = Object.keys(CAMPOS).find(x => normTxt(CAMPOS[x].nombre) === normTxt(o.campo));
+        const cat = k && catsDe(k).find(c => normTxt(c[1]) === normTxt(o.categoria));
+        const n = leerNumero(o.cantidad);
+        if (!cat || n === '' || (datos.campos[k] && datos.campos[k].modificado)) continue;
+        plan.campos[k] = plan.campos[k] || {};
+        plan.campos[k][cat[0]] = Math.max(0, Math.round(n));
+      }
+      // Si el archivo trae un campo todo en cero, no hay nada que importar
+      for (const k of Object.keys(plan.campos)) if (!Object.values(plan.campos[k]).some(n => n > 0)) delete plan.campos[k];
+    }
     return plan;
   }
   async function importarArchivo(archivo) {
@@ -1043,18 +1148,24 @@
       ? '<p><b>⚠️ ' + plan.errores.length + ' fila(s) no se pudieron leer</b> y no se van a cargar:</p><ul>' +
         plan.errores.slice(0, 5).map(t => '<li>' + esc(t) + '</li>').join('') + (plan.errores.length > 5 ? '<li>…</li>' : '') + '</ul>'
       : '';
-    if (!plan.vacasNuevas.length && !plan.eventosNuevos.length) {
+    const hayCampos = Object.keys(plan.campos || {}).length > 0;
+    if (!plan.vacasNuevas.length && !plan.eventosNuevos.length && !hayCampos) {
       return alerta('No hay nada nuevo', 'Todo lo que tiene el archivo ya estaba cargado en este celular.' + errores);
     }
     const ok = await confirmar('¿Importar este Excel?',
       'En el archivo hay ' + plan.vacasEnArchivo + ' vacas y ' + plan.eventosEnArchivo + ' registros.<br><br>' +
       'Se van a agregar <b>' + plan.vacasNuevas.length + ' vacas</b> y <b>' + plan.eventosNuevos.length + ' registros</b>.' +
       (plan.repetidos ? '<br>' + plan.repetidos + ' registros ya estaban y se saltean.' : '') +
+      (hayCampos ? '<br>También las cantidades de ' + Object.keys(plan.campos).map(k => CAMPOS[k].nombre).join(' y ') + '.' : '') +
       '<br><br>No se borra ni se cambia nada de lo que ya está cargado.' + errores,
       'Sí, importar', 'No');
     if (!ok) return;
     datos.vacas.push(...plan.vacasNuevas);
     datos.eventos.push(...plan.eventosNuevos);
+    const ahoraImp = new Date().toISOString();
+    for (const k of Object.keys(plan.campos || {})) {
+      datos.campos[k] = Object.assign({ id: 'campo-' + k, tipo: 'campo', campo: k }, plan.campos[k], { modificado: ahoraImp });
+    }
     if (!persistir()) return;
     aviso('Importado ✔');
     alInicio();
@@ -1190,6 +1301,8 @@
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, armarHoja(colVacas, filasVacas), 'Vacas');
     XLSX.utils.book_append_sheet(wb, armarHoja(colHist, filasHist), 'Historial');
+    const tc = tablaCampos();
+    XLSX.utils.book_append_sheet(wb, armarHoja(tc.cols, tc.filas), 'Campos');
     wb.Props = { Title: 'Tambo', CreatedDate: new Date() };
     return wb;
   }
