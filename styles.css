@@ -181,3 +181,15 @@ h1.titulo { font-size: 28px; margin: 6px 0 16px; }
 .banner-copia .btn { margin: 10px 0 0; }
 .caja ul { padding-left: 22px; }
 .caja ul li { font-size: 17px; }
+
+/* ---------- Resumen de la página principal (v5) ---------- */
+.resumen { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 14px 0 4px; }
+.cuadro {
+  display: flex; flex-direction: column; align-items: flex-start; text-align: left;
+  background: #fff; border: 2px solid #000; border-radius: 12px; padding: 8px 12px; min-height: 76px;
+}
+.cuadro .num { font-size: 34px; font-weight: 900; line-height: 1.05; }
+.cuadro .nom { font-size: 18px; font-weight: 700; }
+.cuadro.ancho { grid-column: 1 / -1; }
+.cuadro.activo { background: #fff8e1; border-width: 4px; }
+.chip { margin-left: 6px; border: 2px solid #000; border-radius: 20px; background: #eee; font-weight: 800; font-size: 17px; padding: 4px 10px; }

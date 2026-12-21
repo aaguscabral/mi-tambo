@@ -314,7 +314,37 @@
       '<button class="link" data-ir="/bajas">Ver vacas dadas de baja (' + vacasVigentes().filter(v => estadoVaca(v).baja).length + ')</button>' +
       '</main>';
   }
+  let filtro = null;   // cuadro del resumen que se tocó (por ejemplo "seca"), para mostrar solo esas vacas
+  const FILTROS = {
+    ordene: { nombre: 'En ordeñe', tono: 'ordene', cumple: x => x.e.ordenio === 'ordene' },
+    seca: { nombre: 'Secas', tono: 'seca', cumple: x => x.e.ordenio === 'seca' },
+    prenada: { nombre: 'Preñadas', tono: 'prenada', cumple: x => !!(x.e.pre && !x.e.pre.vacia) },
+    vaquillona: { nombre: 'Vaquillonas', tono: 'vaquillona', cumple: x => x.e.ordenio === 'vaquillona' },
+    nd: { nombre: 'Sin datos', tono: 'nd', cumple: x => x.e.ordenio === 'nd' },
+  };
+  function resumen(activas, todas) {
+    const anio = hoy().slice(0, 4);
+    let terneros = 0, hembras = 0, machos = 0;
+    for (const x of todas) for (const e of eventosDe(x.v.id)) {
+      if (e.tipo === 'paricion' && e.fecha.slice(0, 4) === anio) {
+        terneros++;
+        if (e.sexo === 'Hembra') hembras++; else if (e.sexo === 'Macho') machos++;
+      }
+    }
+    const cuadros = Object.keys(FILTROS).map(k => {
+      const n = activas.filter(FILTROS[k].cumple).length;
+      if (k === 'nd' && !n) return '';
+      return '<button class="cuadro tono-' + FILTROS[k].tono + (filtro === k ? ' activo' : '') + '" data-accion="filtrar" data-v="' + k + '">' +
+        '<span class="num">' + n + '</span><span class="nom">' + FILTROS[k].nombre + '</span></button>';
+    }).join('');
+    const detalleTerneros = hembras || machos ? '<span class="nom">' + hembras + ' ♀ hembras · ' + machos + ' ♂ machos</span>' : '';
+    return '<div class="resumen">' + cuadros +
+      '<div class="cuadro ancho tono-ordene"><span class="num">' + terneros + '</span><span class="nom">Terneros nacidos en ' + anio + '</span>' + detalleTerneros + '</div>' +
+      '</div>';
+  }
   function dibujarLista() {
+    acciones.filtrar = b => { filtro = filtro === b.dataset.v ? null : b.dataset.v; dibujarLista(); };
+    acciones.verTodas = () => { filtro = null; dibujarLista(); };
     acciones.agregarDesdeBusqueda = () => ir('/agregar' + (vacaPorCaravana(busqueda) ? '' : (normCar(busqueda) ? '/' + encodeURIComponent(normCar(busqueda)) : '')));
     const q = normCar(busqueda);
     const todas = vacasVigentes().map(v => ({ v, e: estadoVaca(v) }));
@@ -336,8 +366,15 @@
             '<button class="btn verde" data-ir="/agregar/' + encodeURIComponent(q) + '">＋ Agregar la vaca ' + esc(q) + '</button></div>';
         }
       } else {
+        html += resumen(activas, todas);
         lista = activas.sort((a, b) => compararCar(a.v.caravana, b.v.caravana));
-        html += '<p class="contador">' + activas.length + ' vacas activas</p>';
+        if (filtro && FILTROS[filtro]) {
+          lista = lista.filter(FILTROS[filtro].cumple);
+          html += '<p class="contador">' + lista.length + ' de ' + activas.length + ' vacas: ' + FILTROS[filtro].nombre.toLowerCase() +
+            ' <button class="chip" data-accion="verTodas">✕ Ver todas</button></p>';
+        } else {
+          html += '<p class="contador">' + activas.length + ' vacas activas</p>';
+        }
       }
       html += '<ul class="lista">' + lista.map(x =>
         '<li><button class="fila tono-' + x.e.tono + (x.e.baja ? ' baja' : '') + '" data-ir="/vaca/' + x.v.id + '">' +
@@ -656,7 +693,7 @@
       '<h2>Sobre los datos</h2>' +
       '<p class="ayuda">Todo se guarda en este celular, aunque no haya internet. Para no perder nada, exportá a Excel una vez por semana y mandate el archivo por WhatsApp o mail.</p>' +
       '<p class="ayuda">Vacas cargadas: ' + vacasVigentes().length + ' · Registros: ' + datos.eventos.filter(e => !e.borrado).length + '</p>' +
-      '<p class="ayuda">Versión 4</p></main>';
+      '<p class="ayuda">Versión 5</p></main>';
   }
 
   // ================== Google Sheets ==================
