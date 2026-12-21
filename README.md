@@ -8,6 +8,7 @@ App para registrar las vacas del tambo desde el celular: tacto/gestación, secad
 - **Avisos**: vacas para secar (faltan 60 días o menos para el parto) y por parir (15 días o menos).
 - Avisa si pasaron más de 7 días sin exportar.
 - **Importar Excel** (en "Más…"): recupera los datos desde un Excel exportado. Solo agrega lo que falta, nunca borra.
+- **Google Sheets** (opcional): cuando hay internet, copia sola los datos a una planilla de Google, y junta los datos si hay más de un celular. Ver [google-sheets/INSTRUCCIONES.md](google-sheets/INSTRUCCIONES.md).
 
 ## Archivos
 - `index.html`, `styles.css`, `app.js`: la aplicación.

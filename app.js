@@ -84,6 +84,7 @@
     indice = null;
     try {
       localStorage.setItem(CLAVE_DATOS, JSON.stringify(datos));
+      programarSync();
       return true;
     } catch (e) {
       console.error(e);
@@ -206,6 +207,7 @@
     else if (p[0] === 'bajas') html = pantallaBajas();
     else if (p[0] === 'mas') html = pantallaMas();
     else if (p[0] === 'avisos') html = pantallaAvisos();
+    else if (p[0] === 'conectar') html = pantallaConectar(p[1] || '');
     else if (p[0] === 'vaca') {
       const v = vacaPorId(p[1]);
       if (!v) html = pantallaNoEncontrada();
@@ -265,7 +267,10 @@
     if (vacasVigentes().length) {
       const dias = ult ? diasEntre(ymd(new Date(ult)), hoy()) : null;
       copia = '<p class="ultima-copia">Última copia en Excel: ' + (ult ? haceTexto(dias) : 'nunca') + '</p>';
-      if (!ult || dias > DIAS_SIN_COPIA) {
+      const cs = confSheets();
+      const sheetsAlDia = cs && cs.ultimoExito && diasEntre(ymd(new Date(cs.ultimoExito)), hoy()) <= DIAS_SIN_COPIA;
+      if (cs) copia += '<p class="ultima-copia" id="estadoSheets">' + textoSheets() + '</p>';
+      if ((!ult || dias > DIAS_SIN_COPIA) && !sheetsAlDia) {
         banner = '<div class="banner-copia"><b>⚠️ ' + (ult ? 'Hace ' + dias + ' días que no hacés la copia en Excel.' : 'Todavía no hiciste ninguna copia en Excel.') + '</b>' +
           '<br>Así no se pierden los datos si le pasa algo al celular.' +
           '<button class="btn grande azul" data-accion="exportar"><span class="ico">📤</span> Exportar ahora</button></div>';
@@ -606,6 +611,24 @@
       exportar: exportarExcel,
       importar: elegirArchivoImportar,
       ejemplo: cargarEjemploConAviso,
+      async conectarPegado() {
+        const url = ($('#urlSheets').value || '').trim();
+        if (await conectarSheets(url)) mostrar();
+      },
+      async sincronizarAhora() {
+        aviso('Copiando…');
+        const ok = await sincronizarSheets(true);
+        if (ok) aviso('Copiado ✔');
+        else alerta('No se pudo copiar', 'Puede ser que no haya internet. Se va a copiar solo cuando vuelva la señal.');
+        if (rutaActual === '/mas') mostrar();
+      },
+      async desconectar() {
+        const ok = await confirmar('¿Desconectar Google Sheets?', 'La app deja de copiar los datos a la planilla. Lo que ya está en la planilla no se borra.', 'Sí, desconectar', 'No');
+        if (!ok) return;
+        guardarConfSheets(null);
+        aviso('Desconectado ✔');
+        mostrar();
+      },
       async borrarEjemplo() {
         const ok = await confirmar('¿Borrar las vacas de ejemplo?', 'Se borran solo las vacas de prueba. Las vacas que cargaste vos no se tocan.', 'Sí, borrarlas', 'No');
         if (!ok) return;
@@ -622,6 +645,7 @@
       '<button class="btn" data-accion="importar">📥 Importar Excel</button>' +
       '<p class="ayuda">Importar sirve para recuperar los datos si se pierde o se cambia el celular: elegí el último Excel que exportaste. ' +
       'Solo agrega lo que falta; no borra ni cambia nada de lo que ya está cargado.</p>' +
+      seccionSheets() +
       '<h2>Para probar la aplicación</h2>' +
       (hayEjemplo
         ? '<button class="btn borde-rojo" data-accion="borrarEjemplo">🧹 Borrar las vacas de ejemplo</button>' +
@@ -630,7 +654,197 @@
       '<h2>Sobre los datos</h2>' +
       '<p class="ayuda">Todo se guarda en este celular, aunque no haya internet. Para no perder nada, exportá a Excel una vez por semana y mandate el archivo por WhatsApp o mail.</p>' +
       '<p class="ayuda">Vacas cargadas: ' + vacasVigentes().length + ' · Registros: ' + datos.eventos.filter(e => !e.borrado).length + '</p>' +
-      '<p class="ayuda">Versión 2</p></main>';
+      '<p class="ayuda">Versión 3</p></main>';
+  }
+
+  // ================== Google Sheets ==================
+  const CLAVE_SHEETS = 'tambo.sheets';
+  function confSheets() { try { return JSON.parse(localStorage.getItem(CLAVE_SHEETS)) || null; } catch (e) { return null; } }
+  function guardarConfSheets(c) { if (c) localStorage.setItem(CLAVE_SHEETS, JSON.stringify(c)); else localStorage.removeItem(CLAVE_SHEETS); }
+  const urlSheetsValida = u => /^https:\/\/script\.google\.com\/(a\/macros\/[^/]+|macros)\/s\/[\w-]+\/exec$/.test(u);
+  async function llamarSheets(url, cuerpo) {
+    const ctrl = window.AbortController ? new AbortController() : null;
+    const t = setTimeout(() => ctrl && ctrl.abort(), 90000);
+    try {
+      // Se manda como texto plano para que Google lo acepte sin pasos extra
+      const r = await fetch(url, { method: 'POST', body: JSON.stringify(cuerpo), redirect: 'follow', signal: ctrl ? ctrl.signal : undefined });
+      const j = await r.json();
+      if (!j.ok) throw new Error(j.error || 'La planilla respondió con un error');
+      return j;
+    } finally { clearTimeout(t); }
+  }
+  function haceRato(iso) {
+    const min = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
+    if (min < 1) return 'recién';
+    if (min < 60) return 'hace ' + min + ' min';
+    const h = Math.floor(min / 60);
+    if (h < 24) return 'hace ' + h + (h === 1 ? ' hora' : ' horas');
+    return haceTexto(diasEntre(ymd(new Date(iso)), hoy()));
+  }
+  function pendientesSheets(c) {
+    const ej = new Set(datos.vacas.filter(v => v.ejemplo).map(v => v.id));
+    const nuevo = r => !c.ultimoEnvio || (r.modificado || '') > c.ultimoEnvio;
+    return {
+      vacas: datos.vacas.filter(v => !v.ejemplo && nuevo(v)),
+      eventos: datos.eventos.filter(e => !ej.has(e.vacaId) && nuevo(e)),
+    };
+  }
+  function textoSheets() {
+    const c = confSheets();
+    if (!c) return '';
+    if (sincronizando) return '☁️ Copiando a Google Sheets…';
+    const p = pendientesSheets(c);
+    const hay = p.vacas.length + p.eventos.length;
+    if (hay && c.ultimoError) return '☁️ Google Sheets: ' + hay + ' cambio(s) sin copiar. Se copian solos cuando haya internet.';
+    if (c.ultimoExito) return '☁️ Copiado en Google Sheets ' + haceRato(c.ultimoExito);
+    return '☁️ Google Sheets: todavía no se copió';
+  }
+  function actualizarIndicadorSync() {
+    const el = document.getElementById('estadoSheets');
+    if (el) el.textContent = textoSheets();
+  }
+  // Junta lo que llega de la planilla (por si hay otro celular cargando). Gana el cambio más nuevo.
+  function fusionar(remVacas, remEventos) {
+    let cambios = 0;
+    function mezclar(lista, remotos) {
+      const pos = new Map(lista.map((r, i) => [r.id, i]));
+      for (const r of remotos) {
+        if (!r || !r.id) continue;
+        const i = pos.get(r.id);
+        if (i === undefined) { lista.push(r); pos.set(r.id, lista.length - 1); cambios++; }
+        else if ((r.modificado || '') > (lista[i].modificado || '')) { lista[i] = r; cambios++; }
+      }
+    }
+    mezclar(datos.vacas, remVacas);
+    mezclar(datos.eventos, remEventos);
+    cambios += unificarCaravanasRepetidas();
+    if (cambios) persistir();
+    return cambios;
+  }
+  // Si dos celulares cargaron la misma caravana por separado, queda una sola vaca con todo el historial.
+  function unificarCaravanasRepetidas() {
+    const grupos = new Map();
+    for (const v of datos.vacas) {
+      if (v.borrado) continue;
+      if (!grupos.has(v.caravana)) grupos.set(v.caravana, []);
+      grupos.get(v.caravana).push(v);
+    }
+    let cambios = 0;
+    const ahora = new Date().toISOString();
+    for (const lista of grupos.values()) {
+      if (lista.length < 2) continue;
+      lista.sort((a, b) => a.creado < b.creado ? -1 : a.creado > b.creado ? 1 : (a.id < b.id ? -1 : 1));
+      const queda = lista[0];
+      for (const otra of lista.slice(1)) {
+        for (const e of datos.eventos) if (e.vacaId === otra.id) { e.vacaId = queda.id; e.modificado = ahora; }
+        if (otra.obs && !queda.obs) { queda.obs = otra.obs; queda.modificado = ahora; }
+        otra.borrado = true; otra.unificadaCon = queda.id; otra.modificado = ahora;
+        cambios++;
+      }
+    }
+    return cambios;
+  }
+  function tablasParaSheets() {
+    const { colVacas, filasVacas, colHist, filasHist } = tablas(true);
+    const conv = (cols, filas) => ({
+      titulos: cols.map(c => c.t), anchos: cols.map(c => c.w), filas,
+      fechas: cols.map((c, i) => c.fecha ? i : -1).filter(i => i >= 0),
+      numeros: cols.map((c, i) => c.num ? i : -1).filter(i => i >= 0),
+    });
+    return { vacas: conv(colVacas, filasVacas), historial: conv(colHist, filasHist) };
+  }
+  let sincronizando = false, otraVez = false, timerSync = null;
+  function programarSync(ms) {
+    if (!confSheets()) return;
+    clearTimeout(timerSync);
+    timerSync = setTimeout(() => sincronizarSheets(false), ms || 4000);
+  }
+  async function sincronizarSheets(manual) {
+    const c = confSheets();
+    if (!c) return false;
+    if (sincronizando) { otraVez = true; return false; }
+    if (!manual && navigator.onLine === false) return false;
+    sincronizando = true;
+    actualizarIndicadorSync();
+    let recibidos = 0;
+    try {
+      const marca = new Date().toISOString();
+      const env = pendientesSheets(c);
+      const r = await llamarSheets(c.url, { accion: 'sincronizar', desde: c.desde || 0, vacas: env.vacas, eventos: env.eventos });
+      if (!confSheets() || confSheets().url !== c.url) return false;   // se desconectó mientras tanto
+      recibidos = fusionar(r.vacas || [], r.eventos || []);
+      if (env.vacas.length || env.eventos.length || recibidos || !c.planillaOk) {
+        await llamarSheets(c.url, Object.assign({ accion: 'planilla' }, tablasParaSheets()));
+      }
+      const c2 = confSheets();
+      if (c2 && c2.url === c.url) {
+        Object.assign(c2, { ultimoEnvio: marca, desde: r.ahora, planillaOk: true, ultimoExito: new Date().toISOString(), ultimoError: null });
+        guardarConfSheets(c2);
+      }
+      return true;
+    } catch (e) {
+      console.warn('Google Sheets:', e);
+      const c3 = confSheets();
+      if (c3) { c3.ultimoError = String(e && e.message || e); guardarConfSheets(c3); }
+      return false;
+    } finally {
+      sincronizando = false;
+      actualizarIndicadorSync();
+      if (recibidos) refrescarSiConviene();
+      if (otraVez) { otraVez = false; programarSync(1000); }
+    }
+  }
+  // Redibuja la pantalla si llegaron datos nuevos, pero nunca en medio de un formulario.
+  function refrescarSiConviene() {
+    const enListado = rutaActual === '/' || rutaActual === '/avisos' || rutaActual === '/bajas' || /^\/vaca\/[^/]+$/.test(rutaActual);
+    const escribiendo = document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName);
+    if (enListado && !escribiendo && $('#modal').hidden) { const y = window.scrollY; mostrar(); window.scrollTo(0, y); }
+  }
+  async function conectarSheets(url) {
+    url = (url || '').trim();
+    if (!urlSheetsValida(url)) {
+      alerta('Ese link no sirve', 'Tiene que ser el link de la "aplicación web" de la planilla. Empieza con <b>https://script.google.com/</b> y termina en <b>/exec</b>.');
+      return false;
+    }
+    aviso('Conectando…');
+    try {
+      await llamarSheets(url, { accion: 'probar' });
+    } catch (e) {
+      alerta('No se pudo conectar', 'Revisá que haya internet y que el link sea el correcto.');
+      return false;
+    }
+    guardarConfSheets({ url, desde: 0, ultimoEnvio: '', planillaOk: false, ultimoExito: null, ultimoError: null });
+    aviso('Conectado ✔');
+    sincronizarSheets(true);
+    return true;
+  }
+  function seccionSheets() {
+    const c = confSheets();
+    if (c) {
+      return '<h2>☁️ Google Sheets</h2>' +
+        '<p class="ayuda" id="estadoSheets">' + textoSheets() + '</p>' +
+        '<p class="ayuda">Cada vez que hay internet, la app copia sola los datos a la planilla de Google. Si otro celular está conectado a la misma planilla, los datos se juntan.</p>' +
+        '<button class="btn" data-accion="sincronizarAhora">🔄 Copiar ahora</button>' +
+        '<button class="link" data-accion="desconectar">Desconectar Google Sheets</button>';
+    }
+    return '<h2>☁️ Google Sheets</h2>' +
+      '<p class="ayuda">Para que los datos se copien solos a una planilla de Google cuando haya internet. ' +
+      'Lo más fácil es abrir en este celular el link de conexión que te mandaron por WhatsApp. También podés pegar acá el link de la planilla:</p>' +
+      '<div class="campo"><input type="text" id="urlSheets" inputmode="url" autocomplete="off" placeholder="https://script.google.com/…/exec"></div>' +
+      '<button class="btn" data-accion="conectarPegado">🔗 Conectar</button>';
+  }
+  function pantallaConectar(url) {
+    acciones = {
+      async conectar() { if (await conectarSheets(url)) alInicio(); },
+    };
+    const ok = urlSheetsValida(url);
+    return barra('', true) + '<main><h1 class="titulo">☁️ Conectar con Google Sheets</h1>' +
+      (ok
+        ? '<p class="ayuda">Desde ahora, cada vez que haya internet, la app va a copiar sola las vacas y su historial a la planilla de Google.</p>' +
+          (confSheets() ? '<p class="ayuda"><b>Ojo:</b> ya hay una planilla conectada. Si seguís, se cambia por esta.</p>' : '') +
+          '<div class="pie-form"><button class="btn grande verde" data-accion="conectar">✔ Conectar</button></div>'
+        : '<div class="vacio">El link de conexión no es válido. Pedí que te lo manden de nuevo.</div>') +
+      '</main>';
   }
 
   // ================== Avisos ==================
@@ -889,14 +1103,14 @@
     ws['!autofilter'] = { ref: U.encode_range(rango) };
     return ws;
   }
-  function armarLibro() {
-    const vacas = vacasVigentes().map(v => ({ v, e: estadoVaca(v) }))
+  function tablas(sinEjemplo) {
+    const vacas = vacasVigentes().filter(v => !(sinEjemplo && v.ejemplo)).map(v => ({ v, e: estadoVaca(v) }))
       .sort((a, b) => (a.e.baja ? 1 : 0) - (b.e.baja ? 1 : 0) || compararCar(a.v.caravana, b.v.caravana));
     const colVacas = [
       { t: 'Caravana', w: 12 }, { t: 'Estado', w: 34 }, { t: 'Categoría', w: 12 }, { t: 'Ordeñe', w: 12 },
-      { t: 'Meses de gestación', w: 11 }, { t: 'Fecha probable de parto', w: 14, fecha: true },
+      { t: 'Meses de gestación', w: 11, num: true }, { t: 'Fecha probable de parto', w: 14, fecha: true },
       { t: 'Último tacto', w: 13, fecha: true }, { t: 'Último secado', w: 13, fecha: true }, { t: 'Último parto', w: 13, fecha: true },
-      { t: 'Cantidad de partos', w: 10 }, { t: 'Dada de baja', w: 8 }, { t: 'Motivo de baja', w: 12 }, { t: 'Fecha de baja', w: 13, fecha: true },
+      { t: 'Cantidad de partos', w: 10, num: true }, { t: 'Dada de baja', w: 8 }, { t: 'Motivo de baja', w: 12 }, { t: 'Fecha de baja', w: 13, fecha: true },
       { t: 'Al cargarla era', w: 16 }, { t: 'Observaciones', w: 40 },
     ];
     const filasVacas = vacas.map(({ v, e }) => {
@@ -916,8 +1130,8 @@
     });
     const colHist = [
       { t: 'Caravana', w: 12 }, { t: 'Evento', w: 12 }, { t: 'Fecha', w: 13, fecha: true }, { t: 'Datos', w: 38 }, { t: 'Observaciones', w: 40 },
-      { t: 'Meses (tacto)', w: 9 }, { t: 'Sexo ternero', w: 10 }, { t: 'Caravana ternero', w: 12 },
-      { t: 'Causa', w: 20 }, { t: 'Precio', w: 12 }, { t: 'Comprador', w: 20 },
+      { t: 'Meses (tacto)', w: 9, num: true }, { t: 'Sexo ternero', w: 10 }, { t: 'Caravana ternero', w: 12 },
+      { t: 'Causa', w: 20 }, { t: 'Precio', w: 12, num: true }, { t: 'Comprador', w: 20 },
     ];
     const filasHist = [];
     for (const { v } of vacas) {
@@ -930,6 +1144,10 @@
         ]);
       }
     }
+    return { colVacas, filasVacas, colHist, filasHist };
+  }
+  function armarLibro() {
+    const { colVacas, filasVacas, colHist, filasHist } = tablas(false);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, armarHoja(colVacas, filasVacas), 'Vacas');
     XLSX.utils.book_append_sheet(wb, armarHoja(colHist, filasHist), 'Historial');
@@ -1065,7 +1283,12 @@
   }
   if (!history.state) history.replaceState({ d: 0 }, '', location.hash || '#/');
   mostrar();
+  if (confSheets()) programarSync(2500);
+  window.addEventListener('online', () => programarSync(1500));
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') programarSync(1500); });
+  setInterval(() => { if (confSheets() && document.visibilityState === 'visible') programarSync(100); }, 5 * 60 * 1000);
+  setInterval(actualizarIndicadorSync, 60 * 1000);
 
   // Para pruebas automáticas
-  window.__tambo = { datos: () => datos, estadoVaca, armarLibro, cargarLibreriaExcel, calcularAvisos };
+  window.__tambo = { datos: () => datos, estadoVaca, armarLibro, cargarLibreriaExcel, calcularAvisos, sincronizarSheets, confSheets };
 })();
