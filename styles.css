@@ -1,0 +1,175 @@
+/* Mi Tambo — letras y botones grandes, alto contraste para leer al sol */
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 20px;
+  line-height: 1.35;
+  color: #000;
+  background: #fff;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+button, input, textarea, select { font: inherit; color: inherit; }
+button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.cargando { padding: 40px 20px; text-align: center; font-size: 22px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+/* ---------- Barra superior ---------- */
+.barra {
+  position: sticky; top: 0; z-index: 5;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  background: #1b5e20; color: #fff;
+  padding: 10px 14px; padding-top: calc(10px + env(safe-area-inset-top));
+  min-height: 64px;
+}
+.barra h1 { margin: 0; font-size: 26px; }
+.barra .volver, .barra .btn-chico {
+  background: #fff; color: #1b5e20; border: 0; border-radius: 12px;
+  font-weight: 800; font-size: 20px; padding: 10px 16px; min-height: 48px;
+}
+main { padding: 14px; max-width: 720px; margin: 0 auto; }
+h2 { font-size: 22px; margin: 26px 0 10px; }
+h1.titulo { font-size: 28px; margin: 6px 0 16px; }
+
+/* ---------- Botones ---------- */
+.btn {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  width: 100%; min-height: 64px; padding: 12px 16px; margin: 10px 0;
+  border: 3px solid #000; border-radius: 14px;
+  background: #fff; color: #000; font-size: 22px; font-weight: 800; text-align: center;
+}
+.btn:active { transform: scale(.98); }
+.btn.grande { min-height: 76px; font-size: 25px; }
+.btn.verde   { background: #1b5e20; border-color: #1b5e20; color: #fff; }
+.btn.azul    { background: #0d47a1; border-color: #0d47a1; color: #fff; }
+.btn.naranja { background: #bf360c; border-color: #bf360c; color: #fff; }
+.btn.gris    { background: #37474f; border-color: #37474f; color: #fff; }
+.btn.violeta { background: #4a148c; border-color: #4a148c; color: #fff; }
+.btn.rojo    { background: #b71c1c; border-color: #b71c1c; color: #fff; }
+.btn.borde-rojo { color: #b71c1c; border-color: #b71c1c; }
+.btn .ico { font-size: 28px; line-height: 1; }
+.link {
+  display: block; width: 100%; background: none; border: 0; padding: 16px 8px;
+  font-size: 20px; font-weight: 700; color: #0d47a1; text-decoration: underline;
+}
+
+/* ---------- Buscador ---------- */
+.buscador { display: flex; gap: 8px; align-items: stretch; margin-bottom: 4px; }
+.campo-car { display: flex; gap: 8px; align-items: stretch; }
+.buscador input, .campo-car input {
+  flex: 1; min-width: 0; min-height: 70px; padding: 8px 14px;
+  font-size: 30px; font-weight: 800; letter-spacing: 1px;
+  border: 3px solid #000; border-radius: 14px; background: #fff;
+}
+.buscador input::placeholder { font-size: 22px; font-weight: 600; color: #555; letter-spacing: 0; }
+.tecla {
+  min-width: 78px; border: 3px solid #000; border-radius: 14px; background: #eee;
+  font-size: 19px; font-weight: 800; padding: 0 8px;
+}
+.limpiar { min-width: 64px; border: 3px solid #000; border-radius: 14px; background: #fff; font-size: 26px; font-weight: 800; }
+.ultima-copia { text-align: center; font-size: 18px; margin: -4px 0 8px; color: #222; }
+.ultima-copia.atrasada { color: #b71c1c; font-weight: 800; }
+
+/* ---------- Lista de vacas ---------- */
+.contador { font-size: 18px; font-weight: 700; margin: 14px 2px 6px; color: #222; }
+.lista { list-style: none; margin: 0; padding: 0; }
+.lista li { margin: 0 0 8px; }
+.fila {
+  display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
+  background: #fff; border: 2px solid #000; border-radius: 12px; padding: 10px 12px; min-height: 70px;
+}
+.fila .car { font-size: 28px; font-weight: 900; min-width: 92px; word-break: break-all; }
+.fila .est { flex: 1; font-size: 19px; font-weight: 700; }
+.fila .est small { display: block; font-weight: 500; font-size: 17px; color: #222; }
+.fila .flecha { font-size: 28px; font-weight: 900; }
+.fila.baja { background: #eceff1; border-style: dashed; }
+.vacio { border: 3px dashed #777; border-radius: 14px; padding: 18px; text-align: center; font-size: 20px; margin: 14px 0; }
+
+/* Marcas de color según estado */
+.tono-prenada { border-left: 12px solid #0d47a1 !important; }
+.tono-ordene  { border-left: 12px solid #1b5e20 !important; }
+.tono-seca    { border-left: 12px solid #bf360c !important; }
+.tono-vaquillona { border-left: 12px solid #6a1b9a !important; }
+.tono-vacia   { border-left: 12px solid #f9a825 !important; }
+.tono-baja    { border-left: 12px solid #546e7a !important; }
+
+/* ---------- Ficha ---------- */
+.ficha-cab { text-align: center; margin: 4px 0 10px; }
+.ficha-cab .rotulo { font-size: 20px; font-weight: 700; }
+.ficha-cab .car-grande { font-size: 56px; font-weight: 900; line-height: 1.05; word-break: break-all; }
+.ficha-cab .cat { font-size: 20px; }
+.estado { border: 3px solid #000; border-radius: 14px; padding: 14px 16px; background: #fafafa; }
+.estado .principal { font-size: 30px; font-weight: 900; line-height: 1.15; }
+.estado .secundario { font-size: 22px; font-weight: 700; margin-top: 4px; }
+.estado .detalle { font-size: 19px; margin-top: 8px; }
+.estado .alerta { margin-top: 10px; background: #fff3e0; border: 2px solid #bf360c; border-radius: 10px; padding: 8px 10px; font-weight: 700; }
+.grilla-ev { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.grilla-ev .btn { margin: 0; flex-direction: column; gap: 4px; min-height: 92px; }
+.grilla-ev .btn.ancho { grid-column: 1 / -1; flex-direction: row; min-height: 76px; }
+.historial { list-style: none; padding: 0; margin: 0; }
+.historial li { margin-bottom: 8px; }
+.historial .ev {
+  display: flex; gap: 12px; align-items: flex-start; width: 100%; text-align: left;
+  background: #fff; border: 2px solid #000; border-radius: 12px; padding: 10px 12px;
+}
+.historial .ev .ico { font-size: 28px; line-height: 1.1; }
+.historial .ev .txt { flex: 1; }
+.historial .ev .tit { font-weight: 800; font-size: 20px; }
+.historial .ev .fec { font-weight: 700; }
+.historial .ev .dat, .historial .ev .obs { font-size: 18px; }
+.historial .ev .obs { font-style: italic; }
+.historial .ev .lapiz { font-size: 16px; color: #0d47a1; font-weight: 700; white-space: nowrap; }
+.historial .alta { border-style: dashed; background: #f5f5f5; }
+.ayuda { font-size: 18px; color: #222; margin: 4px 2px 10px; }
+
+/* ---------- Formularios ---------- */
+.campo { margin: 18px 0; }
+.campo > label, .campo > .etq { display: block; font-size: 21px; font-weight: 800; margin-bottom: 8px; }
+.campo .opc { font-weight: 500; font-size: 17px; }
+.campo input[type=date], .campo input[type=text], .campo input[type=search], .campo textarea {
+  width: 100%; min-height: 64px; padding: 10px 14px; font-size: 24px;
+  border: 3px solid #000; border-radius: 12px; background: #fff;
+}
+.campo textarea { min-height: 90px; font-size: 20px; }
+.atajos { display: flex; gap: 8px; margin-top: 8px; }
+.atajos button { flex: 1; min-height: 52px; border: 2px solid #000; border-radius: 10px; background: #eee; font-weight: 800; font-size: 19px; }
+.opciones { display: grid; gap: 10px; }
+.opciones.dos { grid-template-columns: 1fr 1fr; }
+.opciones.meses { grid-template-columns: repeat(3, 1fr); }
+.opcion {
+  min-height: 66px; border: 3px solid #000; border-radius: 12px; background: #fff;
+  font-size: 22px; font-weight: 800; padding: 8px;
+}
+.opciones.meses .opcion { font-size: 32px; min-height: 70px; }
+.opciones.meses .opcion.vacia { grid-column: 1 / -1; font-size: 24px; }
+.opcion small { display: block; font-size: 16px; font-weight: 500; }
+.opcion.elegida { background: #0d47a1; border-color: #0d47a1; color: #fff; }
+.opcion.elegida small { color: #fff; }
+.prevista { margin-top: 12px; font-size: 20px; font-weight: 700; background: #e3f2fd; border: 2px solid #0d47a1; border-radius: 10px; padding: 10px 12px; }
+.prevista:empty { display: none; }
+.pie-form { position: sticky; bottom: 0; background: #fff; padding: 8px 0 calc(8px + env(safe-area-inset-bottom)); border-top: 2px solid #ccc; margin-top: 18px; }
+.pie-form .btn { margin: 0; }
+.aviso-baja { background: #eceff1; border: 3px solid #37474f; border-radius: 14px; padding: 14px; font-size: 20px; font-weight: 700; margin-top: 12px; }
+
+/* ---------- Toast "Guardado ✔" ---------- */
+#toast {
+  position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%) scale(.9);
+  background: #1b5e20; color: #fff; font-size: 32px; font-weight: 900;
+  padding: 22px 34px; border-radius: 18px; box-shadow: 0 6px 30px rgba(0,0,0,.4);
+  opacity: 0; pointer-events: none; transition: opacity .15s, transform .15s; z-index: 50;
+  text-align: center; max-width: 92vw; white-space: nowrap;
+}
+#toast.ver { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+
+/* ---------- Ventana de confirmación ---------- */
+#modal {
+  position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,.6);
+  display: flex; align-items: center; justify-content: center; padding: 16px;
+}
+#modal[hidden] { display: none; }
+.caja { background: #fff; border-radius: 18px; padding: 20px; width: 100%; max-width: 520px; max-height: 92vh; overflow: auto; border: 4px solid #000; }
+.caja h3 { margin: 0 0 10px; font-size: 26px; }
+.caja p, .caja li { font-size: 21px; }
+.caja ol { padding-left: 26px; }
+.caja .btn { margin: 10px 0 0; }
