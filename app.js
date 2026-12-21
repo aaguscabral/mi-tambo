@@ -318,7 +318,6 @@
   const FILTROS = {
     ordene: { nombre: 'En ordeñe', tono: 'ordene', cumple: x => x.e.ordenio === 'ordene' },
     seca: { nombre: 'Secas', tono: 'seca', cumple: x => x.e.ordenio === 'seca' },
-    prenada: { nombre: 'Preñadas', tono: 'prenada', cumple: x => !!(x.e.pre && !x.e.pre.vacia) },
     vaquillona: { nombre: 'Vaquillonas', tono: 'vaquillona', cumple: x => x.e.ordenio === 'vaquillona' },
     nd: { nombre: 'Sin datos', tono: 'nd', cumple: x => x.e.ordenio === 'nd' },
   };
@@ -331,11 +330,11 @@
         if (e.sexo === 'Hembra') hembras++; else if (e.sexo === 'Macho') machos++;
       }
     }
-    const cuadros = Object.keys(FILTROS).map(k => {
-      const n = activas.filter(FILTROS[k].cumple).length;
-      if (k === 'nd' && !n) return '';
-      return '<button class="cuadro tono-' + FILTROS[k].tono + (filtro === k ? ' activo' : '') + '" data-accion="filtrar" data-v="' + k + '">' +
-        '<span class="num">' + n + '</span><span class="nom">' + FILTROS[k].nombre + '</span></button>';
+    const visibles = Object.keys(FILTROS).map(k => ({ k, n: activas.filter(FILTROS[k].cumple).length })).filter(x => x.k !== 'nd' || x.n);
+    const cuadros = visibles.map((x, i) => {
+      const ancho = visibles.length % 2 === 1 && i === visibles.length - 1 ? ' ancho' : '';   // si quedan impares, el último ocupa todo el ancho
+      return '<button class="cuadro' + ancho + ' tono-' + FILTROS[x.k].tono + (filtro === x.k ? ' activo' : '') + '" data-accion="filtrar" data-v="' + x.k + '">' +
+        '<span class="num">' + x.n + '</span><span class="nom">' + FILTROS[x.k].nombre + '</span></button>';
     }).join('');
     const detalleTerneros = hembras || machos ? '<span class="nom">' + hembras + ' ♀ hembras · ' + machos + ' ♂ machos</span>' : '';
     return '<div class="resumen">' + cuadros +
@@ -693,7 +692,7 @@
       '<h2>Sobre los datos</h2>' +
       '<p class="ayuda">Todo se guarda en este celular, aunque no haya internet. Para no perder nada, exportá a Excel una vez por semana y mandate el archivo por WhatsApp o mail.</p>' +
       '<p class="ayuda">Vacas cargadas: ' + vacasVigentes().length + ' · Registros: ' + datos.eventos.filter(e => !e.borrado).length + '</p>' +
-      '<p class="ayuda">Versión 5</p></main>';
+      '<p class="ayuda">Versión 6</p></main>';
   }
 
   // ================== Google Sheets ==================
