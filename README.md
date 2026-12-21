@@ -5,6 +5,9 @@ App para registrar las vacas del tambo desde el celular: tacto/gestación, secad
 - Funciona **sin internet** y se instala en el celular como una app.
 - Los datos se guardan **en el celular**. No hay servidor, ni usuario, ni costo.
 - Botón **Exportar a Excel**: genera `Tambo_AAAA-MM-DD.xlsx` con dos hojas, "Vacas" e "Historial".
+- **Avisos**: vacas para secar (faltan 60 días o menos para el parto) y por parir (15 días o menos).
+- Avisa si pasaron más de 7 días sin exportar.
+- **Importar Excel** (en "Más…"): recupera los datos desde un Excel exportado. Solo agrega lo que falta, nunca borra.
 
 ## Archivos
 - `index.html`, `styles.css`, `app.js`: la aplicación.

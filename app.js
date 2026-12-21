@@ -6,6 +6,9 @@
   const CLAVE_DATOS = 'tambo.datos.v1';
   const CLAVE_TECLADO = 'tambo.teclado';
   const DIAS_GESTACION = 283;          // duración promedio de la preñez en vacas lecheras
+  const DIAS_AVISO_SECADO = 60;        // avisar que hay que secar cuando faltan estos días para el parto
+  const DIAS_AVISO_PARTO = 15;         // avisar "por parir" cuando faltan estos días
+  const DIAS_SIN_COPIA = 7;            // avisar si pasaron más de estos días sin exportar
   const MIME_XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
   const TIPOS = {
@@ -202,6 +205,7 @@
     else if (p[0] === 'agregar') html = pantallaAgregar(p[1] || '');
     else if (p[0] === 'bajas') html = pantallaBajas();
     else if (p[0] === 'mas') html = pantallaMas();
+    else if (p[0] === 'avisos') html = pantallaAvisos();
     else if (p[0] === 'vaca') {
       const v = vacaPorId(p[1]);
       if (!v) html = pantallaNoEncontrada();
@@ -257,14 +261,21 @@
   let busqueda = '';
   function pantallaInicio() {
     const ult = datos.ultimaExportacion;
-    let copia = '';
+    let copia = '', banner = '';
     if (vacasVigentes().length) {
-      if (!ult) copia = '<p class="ultima-copia atrasada">Todavía no hiciste ninguna copia en Excel</p>';
-      else {
-        const dias = diasEntre(ymd(new Date(ult)), hoy());
-        copia = '<p class="ultima-copia' + (dias > 7 ? ' atrasada' : '') + '">Última copia en Excel: ' + haceTexto(dias) + '</p>';
+      const dias = ult ? diasEntre(ymd(new Date(ult)), hoy()) : null;
+      copia = '<p class="ultima-copia">Última copia en Excel: ' + (ult ? haceTexto(dias) : 'nunca') + '</p>';
+      if (!ult || dias > DIAS_SIN_COPIA) {
+        banner = '<div class="banner-copia"><b>⚠️ ' + (ult ? 'Hace ' + dias + ' días que no hacés la copia en Excel.' : 'Todavía no hiciste ninguna copia en Excel.') + '</b>' +
+          '<br>Así no se pierden los datos si le pasa algo al celular.' +
+          '<button class="btn grande azul" data-accion="exportar"><span class="ico">📤</span> Exportar ahora</button></div>';
       }
     }
+    const av = calcularAvisos();
+    const nAvisos = new Set(av.secar.concat(av.parir).map(x => x.v.id)).size;
+    const botonAvisos = !vacasVigentes().length ? '' : nAvisos
+      ? '<button class="btn grande naranja" data-ir="/avisos"><span class="ico">🔔</span> Avisos (' + nAvisos + ')</button>'
+      : '<button class="btn" data-ir="/avisos"><span class="ico">🔔</span> Avisos: no hay</button>';
     acciones = {
       alMostrar() {
         const inp = $('#busca');
@@ -283,13 +294,14 @@
       limpiar() { busqueda = ''; $('#busca').value = ''; dibujarLista(); $('#busca').focus(); },
       exportar: exportarExcel,
       ejemplo: cargarEjemploConAviso,
+      importar: elegirArchivoImportar,
     };
-    return barra('🐄 Mi Tambo') + '<main>' +
+    return barra('🐄 Mi Tambo') + '<main>' + banner +
       '<label class="sr" for="busca">Buscar vaca por caravana</label>' +
       '<div class="buscador">' + inputCaravana('busca', busqueda, 'placeholder="🔍 Buscar caravana"') +
       '<button class="limpiar" data-accion="limpiar" aria-label="Borrar búsqueda">✕</button>' +
       botonTeclado('busca') + '</div>' +
-      '<button class="btn grande verde" data-accion="agregarDesdeBusqueda" id="btnAgregar"><span class="ico">＋</span> Agregar vaca</button>' +
+      '<button class="btn grande verde" data-accion="agregarDesdeBusqueda" id="btnAgregar"><span class="ico">＋</span> Agregar vaca</button>' + botonAvisos +
       '<div id="lista"></div>' +
       '<button class="btn grande azul" data-accion="exportar"><span class="ico">📤</span> Exportar a Excel</button>' + copia +
       '<button class="link" data-ir="/bajas">Ver vacas dadas de baja (' + vacasVigentes().filter(v => estadoVaca(v).baja).length + ')</button>' +
@@ -303,7 +315,8 @@
     let html = '';
     if (!todas.length) {
       html = '<div class="vacio">Todavía no hay vacas cargadas.<br>Tocá <b>＋ Agregar vaca</b>.' +
-        '<button class="btn" data-accion="ejemplo">🧪 Cargar vacas de ejemplo para probar</button></div>';
+        '<button class="btn" data-accion="ejemplo">🧪 Cargar vacas de ejemplo para probar</button>' +
+        '<button class="btn" data-accion="importar">📥 ¿Cambiaste de celular? Importar Excel</button></div>';
     } else {
       let lista;
       if (q) {
@@ -376,7 +389,7 @@
         (e.pre.faltan >= 0 ? 'faltan ' + e.pre.faltan + ' días' : 'hace ' + (-e.pre.faltan) + ' días') + ')</div>' +
         '<div class="detalle">Tacto del ' + fmt(e.pre.fechaTacto) + ': ' + nMeses(e.pre.mesesTacto) + '</div>';
       if (e.pre.faltan < 0) detalle += '<div class="alerta">Ya pasó la fecha probable de parto. Si parió, cargá la Parición.</div>';
-      else if (e.pre.faltan <= 60 && e.ordenio === 'ordene') detalle += '<div class="alerta">Faltan ' + e.pre.faltan + ' días para el parto: hay que secarla.</div>';
+      else if (e.pre.faltan <= DIAS_AVISO_SECADO && e.ordenio === 'ordene') detalle += '<div class="alerta">Faltan ' + e.pre.faltan + ' días para el parto: hay que secarla.</div>';
     } else if (!e.baja && e.pre && e.pre.vacia) {
       detalle = '<div class="detalle">Tacto del ' + fmt(e.pre.fechaTacto) + ': vacía</div>';
     }
@@ -591,6 +604,7 @@
     const hayEjemplo = datos.vacas.some(v => v.ejemplo && !v.borrado);
     acciones = {
       exportar: exportarExcel,
+      importar: elegirArchivoImportar,
       ejemplo: cargarEjemploConAviso,
       async borrarEjemplo() {
         const ok = await confirmar('¿Borrar las vacas de ejemplo?', 'Se borran solo las vacas de prueba. Las vacas que cargaste vos no se tocan.', 'Sí, borrarlas', 'No');
@@ -605,6 +619,9 @@
     };
     return barra('', true) + '<main><h1 class="titulo">Más opciones</h1>' +
       '<button class="btn azul" data-accion="exportar">📤 Exportar a Excel</button>' +
+      '<button class="btn" data-accion="importar">📥 Importar Excel</button>' +
+      '<p class="ayuda">Importar sirve para recuperar los datos si se pierde o se cambia el celular: elegí el último Excel que exportaste. ' +
+      'Solo agrega lo que falta; no borra ni cambia nada de lo que ya está cargado.</p>' +
       '<h2>Para probar la aplicación</h2>' +
       (hayEjemplo
         ? '<button class="btn borde-rojo" data-accion="borrarEjemplo">🧹 Borrar las vacas de ejemplo</button>' +
@@ -613,7 +630,182 @@
       '<h2>Sobre los datos</h2>' +
       '<p class="ayuda">Todo se guarda en este celular, aunque no haya internet. Para no perder nada, exportá a Excel una vez por semana y mandate el archivo por WhatsApp o mail.</p>' +
       '<p class="ayuda">Vacas cargadas: ' + vacasVigentes().length + ' · Registros: ' + datos.eventos.filter(e => !e.borrado).length + '</p>' +
-      '<p class="ayuda">Versión 1</p></main>';
+      '<p class="ayuda">Versión 2</p></main>';
+  }
+
+  // ================== Avisos ==================
+  function calcularAvisos() {
+    const secar = [], parir = [];
+    for (const v of vacasVigentes()) {
+      const e = estadoVaca(v);
+      if (e.baja || !e.pre || e.pre.vacia) continue;
+      if (e.pre.faltan <= DIAS_AVISO_PARTO) parir.push({ v, e });
+      if (e.ordenio === 'ordene' && e.pre.faltan <= DIAS_AVISO_SECADO) secar.push({ v, e });
+    }
+    const orden = (a, b) => a.e.pre.faltan - b.e.pre.faltan || compararCar(a.v.caravana, b.v.caravana);
+    return { secar: secar.sort(orden), parir: parir.sort(orden) };
+  }
+  function filaAviso(x) {
+    const f = x.e.pre.faltan;
+    const cuando = f > 0 ? 'faltan ' + f + (f === 1 ? ' día' : ' días') : f === 0 ? '¡es hoy!' : 'ya pasó hace ' + (-f) + (f === -1 ? ' día' : ' días') + ' (revisar)';
+    return '<li><button class="fila tono-' + x.e.tono + '" data-ir="/vaca/' + x.v.id + '">' +
+      '<span class="car">' + esc(x.v.caravana) + '</span>' +
+      '<span class="est">Parto: ' + fmt(x.e.pre.fpp) + '<small>' + cuando + ' · ' + esc(x.e.principal) + '</small></span>' +
+      '<span class="flecha">›</span></button></li>';
+  }
+  function pantallaAvisos() {
+    const av = calcularAvisos();
+    const seccion = (titulo, ayuda, lista, vacio) => '<h2>' + titulo + ' (' + lista.length + ')</h2><p class="ayuda">' + ayuda + '</p>' +
+      (lista.length ? '<ul class="lista">' + lista.map(filaAviso).join('') + '</ul>' : '<div class="vacio">' + vacio + '</div>');
+    return barra('', true) + '<main><h1 class="titulo">🔔 Avisos</h1>' +
+      seccion('🐮 Por parir', 'Vacas a las que les faltan ' + DIAS_AVISO_PARTO + ' días o menos para el parto.', av.parir, 'Ninguna vaca por parir.') +
+      seccion('🥛 Hay que secar', 'Vacas en ordeñe a las que les faltan ' + DIAS_AVISO_SECADO + ' días o menos para el parto. Cuando la seques, entrá y tocá Secado.', av.secar, 'No hay vacas para secar.') +
+      '<p class="ayuda">Las fechas de parto se calculan con el último tacto. Si una ya parió, cargá la Parición y sale de la lista.</p>' +
+      '</main>';
+  }
+
+  // ================== Importar Excel ==================
+  function elegirArchivoImportar() {
+    const inp = document.createElement('input');
+    inp.type = 'file';
+    inp.accept = '.xlsx,.xls,' + MIME_XLSX + ',application/vnd.ms-excel';
+    inp.onchange = () => { if (inp.files && inp.files[0]) importarArchivo(inp.files[0]); };
+    inp.click();
+  }
+  const normTxt = s => String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+  function leerFecha(v) {
+    if (v == null || v === '') return '';
+    if (typeof v === 'number' && isFinite(v)) {
+      const d = new Date(Date.UTC(1899, 11, 30) + Math.round(v) * 86400000);
+      return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate());
+    }
+    const t = String(v).trim();
+    let m = t.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})$/);
+    let y, mes, dia;
+    if (m) { dia = +m[1]; mes = +m[2]; y = +m[3]; if (y < 100) y += 2000; }
+    else if ((m = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) { y = +m[1]; mes = +m[2]; dia = +m[3]; }
+    else return null;
+    const d = new Date(y, mes - 1, dia);
+    if (d.getFullYear() !== y || d.getMonth() !== mes - 1 || d.getDate() !== dia) return null;
+    return ymd(d);
+  }
+  function leerNumero(v) {
+    if (v == null || v === '') return '';
+    if (typeof v === 'number') return v;
+    const n = Number(String(v).replace(/[^\d,.-]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'));
+    return isFinite(n) ? n : '';
+  }
+  // Devuelve las filas de una hoja como objetos, usando los títulos (sin acentos ni mayúsculas) como claves
+  function filasDeHoja(ws) {
+    const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' });
+    const iTit = aoa.slice(0, 10).findIndex(f => f.some(c => normTxt(c) === 'caravana'));
+    if (iTit < 0) return null;
+    const tit = aoa[iTit].map(normTxt);
+    return aoa.slice(iTit + 1).map((f, i) => {
+      const o = { _fila: iTit + i + 2 };
+      tit.forEach((t, j) => { if (t) o[t] = f[j]; });
+      return o;
+    }).filter(o => normCar(o.caravana));
+  }
+  function tipoDeTexto(t) {
+    t = normTxt(t);
+    if (t.startsWith('gest') || t.startsWith('tacto')) return 'gestacion';
+    if (t.startsWith('sec')) return 'secado';
+    if (t.startsWith('pari') || t.startsWith('parto')) return 'paricion';
+    if (t.startsWith('muer') || t.startsWith('muri')) return 'muerte';
+    if (t.startsWith('vent') || t.startsWith('vend')) return 'venta';
+    return null;
+  }
+  function planImportacion(libro) {
+    const hoja = nombre => { const n = libro.SheetNames.find(x => normTxt(x) === nombre); return n ? libro.Sheets[n] : null; };
+    const wsVacas = hoja('vacas') || (hoja('historial') ? null : libro.Sheets[libro.SheetNames[0]]);
+    const wsHist = hoja('historial');
+    const filasV = wsVacas ? filasDeHoja(wsVacas) : [];
+    const filasH = wsHist ? filasDeHoja(wsHist) : [];
+    if (!filasV && !filasH) return null;
+    const ahora = new Date().toISOString();
+    const plan = { vacasNuevas: [], eventosNuevos: [], vacasEnArchivo: 0, eventosEnArchivo: 0, repetidos: 0, errores: [] };
+    const porCaravana = new Map(vacasVigentes().map(v => [v.caravana, v]));
+    const vistas = new Set();
+    function vacaDe(car, fila) {
+      if (porCaravana.has(car)) return porCaravana.get(car);
+      let inicial = 'ordene';
+      const al = normTxt(fila && fila['al cargarla era']);
+      if (al.includes('vaquillona') || normTxt(fila && fila['categoria']) === 'vaquillona') inicial = 'vaquillona';
+      else if (al.includes('seca') || (!al && normTxt(fila && fila['ordene']) === 'seca')) inicial = 'seca';
+      const v = { id: uid(), caravana: car, inicial, obs: String((fila && fila['observaciones']) || '').trim(), creado: ahora, modificado: ahora, importada: true };
+      porCaravana.set(car, v);
+      plan.vacasNuevas.push(v);
+      return v;
+    }
+    const existentes = new Set(datos.eventos.filter(e => !e.borrado).map(e => e.vacaId + '|' + e.tipo + '|' + e.fecha));
+    for (const f of filasV || []) { plan.vacasEnArchivo++; vacaDe(normCar(f.caravana), f); }
+    let n = 0;
+    for (const f of filasH || []) {
+      plan.eventosEnArchivo++;
+      const err = msg => plan.errores.push('Historial, fila ' + f._fila + ': ' + msg);
+      const tipo = tipoDeTexto(f.evento);
+      if (!tipo) { err('no se entiende el evento "' + (f.evento || '') + '"'); continue; }
+      const fecha = leerFecha(f.fecha);
+      if (!fecha) { err('falta la fecha o no es válida'); continue; }
+      const ev = { tipo, fecha, obs: String(f.observaciones || '').trim() };
+      if (tipo === 'gestacion') {
+        let meses = leerNumero(f['meses (tacto)'] !== undefined ? f['meses (tacto)'] : f.meses);
+        if (meses === '') {
+          const d = normTxt(f.datos);
+          const m = d.match(/(\d+(?:[.,]\d+)?)\s*mes/);
+          meses = d.includes('vacia') ? 0 : m ? Number(m[1].replace(',', '.')) : '';
+        }
+        if (meses === '' || meses < 0 || meses > 10) { err('faltan los meses del tacto'); continue; }
+        ev.meses = meses;
+      }
+      if (tipo === 'paricion') {
+        const sx = normTxt(f['sexo ternero']);
+        ev.sexo = sx.startsWith('h') ? 'Hembra' : sx.startsWith('m') ? 'Macho' : '';
+        ev.caravanaTernero = normCar(f['caravana ternero']);
+      }
+      if (tipo === 'muerte') ev.causa = String(f.causa || '').trim();
+      if (tipo === 'venta') { ev.precio = leerNumero(f.precio); ev.comprador = String(f.comprador || '').trim(); }
+      const v = vacaDe(normCar(f.caravana), null);
+      const clave = v.id + '|' + tipo + '|' + fecha;
+      if (existentes.has(clave) || vistas.has(clave)) { plan.repetidos++; continue; }
+      vistas.add(clave);
+      n++;
+      plan.eventosNuevos.push(Object.assign({ id: uid(), vacaId: v.id }, ev, { creado: ahora.replace('Z', String(n).padStart(5, '0') + 'Z'), modificado: ahora }));
+    }
+    return plan;
+  }
+  async function importarArchivo(archivo) {
+    let plan;
+    try {
+      await cargarLibreriaExcel();
+      const libro = XLSX.read(await archivo.arrayBuffer(), { type: 'array' });
+      plan = planImportacion(libro);
+    } catch (e) {
+      console.error(e);
+      return alerta('No se pudo leer el archivo', 'Elegí un archivo de Excel (.xlsx), por ejemplo uno que hayas exportado desde esta aplicación.');
+    }
+    if (!plan) return alerta('Este archivo no sirve', 'No encontré una columna "Caravana". Elegí un Excel exportado desde esta aplicación.');
+    const errores = plan.errores.length
+      ? '<p><b>⚠️ ' + plan.errores.length + ' fila(s) no se pudieron leer</b> y no se van a cargar:</p><ul>' +
+        plan.errores.slice(0, 5).map(t => '<li>' + esc(t) + '</li>').join('') + (plan.errores.length > 5 ? '<li>…</li>' : '') + '</ul>'
+      : '';
+    if (!plan.vacasNuevas.length && !plan.eventosNuevos.length) {
+      return alerta('No hay nada nuevo', 'Todo lo que tiene el archivo ya estaba cargado en este celular.' + errores);
+    }
+    const ok = await confirmar('¿Importar este Excel?',
+      'En el archivo hay ' + plan.vacasEnArchivo + ' vacas y ' + plan.eventosEnArchivo + ' registros.<br><br>' +
+      'Se van a agregar <b>' + plan.vacasNuevas.length + ' vacas</b> y <b>' + plan.eventosNuevos.length + ' registros</b>.' +
+      (plan.repetidos ? '<br>' + plan.repetidos + ' registros ya estaban y se saltean.' : '') +
+      '<br><br>No se borra ni se cambia nada de lo que ya está cargado.' + errores,
+      'Sí, importar', 'No');
+    if (!ok) return;
+    datos.vacas.push(...plan.vacasNuevas);
+    datos.eventos.push(...plan.eventosNuevos);
+    if (!persistir()) return;
+    aviso('Importado ✔');
+    alInicio();
+    setTimeout(mostrar, 50);
   }
 
   function pantallaNoEncontrada() {
@@ -850,9 +1042,10 @@
       }
       // Preñez actual
       if (concepcion) {
-        const tacto = sumarDias(H, -entre(3, 40));
-        if (diasEntre(concepcion, tacto) >= 40) {
-          evento(v.id, 'gestacion', tacto, { meses: Math.max(1, mesesEntre(concepcion, tacto)) });
+        // Tacto en una fecha que dé meses justos, así el parto calculado coincide con el buscado
+        const meses = mesesEntre(concepcion, sumarDias(H, -entre(3, 25)));
+        if (meses >= 1) {
+          evento(v.id, 'gestacion', sumarMeses(concepcion, meses), { meses });
           if (o.seca) evento(v.id, 'secado', sumarDias(H, -Math.max(1, 60 - faltan - entre(0, 5))));
         }
       }
@@ -874,5 +1067,5 @@
   mostrar();
 
   // Para pruebas automáticas
-  window.__tambo = { datos: () => datos, estadoVaca, armarLibro, cargarLibreriaExcel };
+  window.__tambo = { datos: () => datos, estadoVaca, armarLibro, cargarLibreriaExcel, calcularAvisos };
 })();
