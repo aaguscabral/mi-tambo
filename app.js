@@ -19,7 +19,9 @@
     venta:     { nombre: 'Venta',     titulo: 'Venta',             icono: '💲', color: 'violeta' },
   };
   const INICIAL = { vaquillona: 'Vaquillona', ordene: 'Vaca en ordeñe', seca: 'Vaca seca' };
-  const ORDENIO = { vaquillona: 'Vaquillona', ordene: 'En ordeñe', seca: 'Seca' };
+  const ORDENIO = { vaquillona: 'Vaquillona', ordene: 'En ordeñe', seca: 'Seca', nd: 'Sin datos' };
+  // "nd" = cargada solo con la caravana (por ejemplo, pasada del cuaderno), sin decir si está en ordeñe o seca
+  const INICIAL_TXT = Object.assign({ nd: 'Sin datos' }, INICIAL);
 
   // ================== Fechas ==================
   const pad = n => String(n).padStart(2, '0');
@@ -394,7 +396,7 @@
         (e.pre.faltan >= 0 ? 'faltan ' + e.pre.faltan + ' días' : 'hace ' + (-e.pre.faltan) + ' días') + ')</div>' +
         '<div class="detalle">Tacto del ' + fmt(e.pre.fechaTacto) + ': ' + nMeses(e.pre.mesesTacto) + '</div>';
       if (e.pre.faltan < 0) detalle += '<div class="alerta">Ya pasó la fecha probable de parto. Si parió, cargá la Parición.</div>';
-      else if (e.pre.faltan <= DIAS_AVISO_SECADO && e.ordenio === 'ordene') detalle += '<div class="alerta">Faltan ' + e.pre.faltan + ' días para el parto: hay que secarla.</div>';
+      else if (e.pre.faltan <= DIAS_AVISO_SECADO && (e.ordenio === 'ordene' || e.ordenio === 'nd')) detalle += '<div class="alerta">Faltan ' + e.pre.faltan + ' días para el parto: hay que secarla.</div>';
     } else if (!e.baja && e.pre && e.pre.vacia) {
       detalle = '<div class="detalle">Tacto del ' + fmt(e.pre.fechaTacto) + ': vacía</div>';
     }
@@ -421,7 +423,7 @@
       '</span><span class="lapiz">✏️ Corregir</span></button></li>').join('');
     const alta = '<li><button class="ev alta" data-ir="/vaca/' + v.id + '/editar"><span class="ico">📋</span><span class="txt">' +
       '<span class="tit">Se cargó en la app</span> — <span class="fec">' + fmt(v.creado.slice(0, 10)) + '</span>' +
-      '<div class="dat">Como: ' + INICIAL[v.inicial] + '</div>' +
+      '<div class="dat">Como: ' + (INICIAL_TXT[v.inicial] || '') + '</div>' +
       (v.obs ? '<div class="obs">“' + esc(v.obs) + '”</div>' : '') +
       '</span><span class="lapiz">✏️ Corregir</span></button></li>';
 
@@ -654,7 +656,7 @@
       '<h2>Sobre los datos</h2>' +
       '<p class="ayuda">Todo se guarda en este celular, aunque no haya internet. Para no perder nada, exportá a Excel una vez por semana y mandate el archivo por WhatsApp o mail.</p>' +
       '<p class="ayuda">Vacas cargadas: ' + vacasVigentes().length + ' · Registros: ' + datos.eventos.filter(e => !e.borrado).length + '</p>' +
-      '<p class="ayuda">Versión 3</p></main>';
+      '<p class="ayuda">Versión 4</p></main>';
   }
 
   // ================== Google Sheets ==================
@@ -854,7 +856,7 @@
       const e = estadoVaca(v);
       if (e.baja || !e.pre || e.pre.vacia) continue;
       if (e.pre.faltan <= DIAS_AVISO_PARTO) parir.push({ v, e });
-      if (e.ordenio === 'ordene' && e.pre.faltan <= DIAS_AVISO_SECADO) secar.push({ v, e });
+      if ((e.ordenio === 'ordene' || e.ordenio === 'nd') && e.pre.faltan <= DIAS_AVISO_SECADO) secar.push({ v, e });
     }
     const orden = (a, b) => a.e.pre.faltan - b.e.pre.faltan || compararCar(a.v.caravana, b.v.caravana);
     return { secar: secar.sort(orden), parir: parir.sort(orden) };
@@ -943,10 +945,11 @@
     const vistas = new Set();
     function vacaDe(car, fila) {
       if (porCaravana.has(car)) return porCaravana.get(car);
-      let inicial = 'ordene';
+      let inicial = 'nd';
       const al = normTxt(fila && fila['al cargarla era']);
       if (al.includes('vaquillona') || normTxt(fila && fila['categoria']) === 'vaquillona') inicial = 'vaquillona';
       else if (al.includes('seca') || (!al && normTxt(fila && fila['ordene']) === 'seca')) inicial = 'seca';
+      else if (al.includes('ordene') || (!al && normTxt(fila && fila['ordene']) === 'en ordene')) inicial = 'ordene';
       const v = { id: uid(), caravana: car, inicial, obs: String((fila && fila['observaciones']) || '').trim(), creado: ahora, modificado: ahora, importada: true };
       porCaravana.set(car, v);
       plan.vacasNuevas.push(v);
@@ -1125,7 +1128,7 @@
         e.tacto ? e.tacto.fecha : '', e.secado ? e.secado.fecha : '', e.parto ? e.parto.fecha : '',
         e.partos,
         e.baja ? 'Sí' : 'No', e.baja ? TIPOS[e.baja.tipo].nombre : '', e.baja ? e.baja.fecha : '',
-        INICIAL[v.inicial] || '', v.obs || '',
+        INICIAL_TXT[v.inicial] || '', v.obs || '',
       ];
     });
     const colHist = [

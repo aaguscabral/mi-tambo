@@ -93,6 +93,7 @@ h1.titulo { font-size: 28px; margin: 6px 0 16px; }
 .tono-vaquillona { border-left: 12px solid #6a1b9a !important; }
 .tono-vacia   { border-left: 12px solid #f9a825 !important; }
 .tono-baja    { border-left: 12px solid #546e7a !important; }
+.tono-nd      { border-left: 12px solid #9e9e9e !important; }
 
 /* ---------- Ficha ---------- */
 .ficha-cab { text-align: center; margin: 4px 0 10px; }
