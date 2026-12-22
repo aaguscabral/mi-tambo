@@ -1,6 +1,6 @@
 /* Guarda la aplicación en el celular para que funcione sin internet.
    IMPORTANTE: cada vez que se publique un cambio, subir el número de VERSION. */
-const VERSION = 'tambo-v7';
+const VERSION = 'tambo-v8';
 const ARCHIVOS = [
   './', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest',
   'vendor/xlsx.full.min.js', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png',

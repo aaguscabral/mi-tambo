@@ -15,6 +15,7 @@
     gestacion: { nombre: 'Gestación', titulo: 'Tacto / Gestación', icono: '🩺', color: 'azul' },
     secado:    { nombre: 'Secado',    titulo: 'Secado',            icono: '🥛', color: 'naranja' },
     paricion:  { nombre: 'Parición',  titulo: 'Parición',          icono: '🐮', color: 'verde' },
+    aborto:    { nombre: 'Mal parto', titulo: 'Mal parto',         icono: '⚠️', color: 'rojo' },
     muerte:    { nombre: 'Muerte',    titulo: 'Muerte',            icono: '✝️', color: 'gris' },
     venta:     { nombre: 'Venta',     titulo: 'Venta',             icono: '💲', color: 'violeta' },
   };
@@ -129,9 +130,10 @@
   function estadoVaca(v, ref) {
     ref = ref || hoy();
     const evs = eventosDe(v.id);
-    let parto = null, secado = null, tacto = null, baja = null, partos = 0;
+    let parto = null, secado = null, tacto = null, baja = null, aborto = null, partos = 0;
     for (const e of evs) {
       if (e.tipo === 'paricion') { parto = e; partos++; }
+      else if (e.tipo === 'aborto') aborto = e;
       else if (e.tipo === 'secado') secado = e;
       else if (e.tipo === 'gestacion') tacto = e;
       else if ((e.tipo === 'muerte' || e.tipo === 'venta') && !baja) baja = e;
@@ -146,7 +148,7 @@
 
     // Preñez: el último tacto, si no hubo un parto después
     let pre = null;
-    if (tacto && !(parto && parto.fecha >= tacto.fecha)) {
+    if (tacto && !(parto && parto.fecha >= tacto.fecha) && !(aborto && ordenEventos(aborto, tacto) > 0)) {
       if (!(tacto.meses > 0)) pre = { vacia: true, fechaTacto: tacto.fecha };
       else {
         const concepcion = sumarMeses(tacto.fecha, -tacto.meses);
@@ -159,11 +161,18 @@
       }
     }
 
-    const r = { ordenio, pre, parto, secado, tacto, baja, partos, categoria: partos > 0 || v.inicial !== 'vaquillona' ? 'Vaca' : 'Vaquillona' };
+    // Mal parto pendiente: hubo un mal parto y después no parió ni volvió a quedar preñada
+    const malParto = aborto && !(parto && ordenEventos(parto, aborto) > 0) &&
+      !(tacto && tacto.meses > 0 && ordenEventos(tacto, aborto) > 0) ? aborto : null;
+    const r = { ordenio, pre, parto, secado, tacto, baja, malParto, partos, categoria: partos > 0 || v.inicial !== 'vaquillona' ? 'Vaca' : 'Vaquillona' };
     if (baja) {
       r.principal = baja.tipo === 'muerte' ? 'Muerta' : 'Vendida';
       r.secundario = 'Dada de baja el ' + fmt(baja.fecha);
       r.tono = 'baja';
+    } else if (malParto) {
+      r.principal = 'Mal parto';
+      r.secundario = ORDENIO[ordenio];
+      r.tono = 'malparto';
     } else if (pre && !pre.vacia) {
       r.principal = 'Preñada de ' + nMeses(pre.meses);
       r.secundario = ORDENIO[ordenio];
@@ -290,7 +299,7 @@
       }
     }
     const av = calcularAvisos();
-    const nAvisos = new Set(av.secar.concat(av.parir).map(x => x.v.id)).size;
+    const nAvisos = new Set(av.secar.concat(av.parir, av.vender).map(x => x.v.id)).size;
     const botonAvisos = !vacasVigentes().length ? '' : nAvisos
       ? '<button class="btn grande naranja" data-ir="/avisos"><span class="ico">🔔</span> Avisos (' + nAvisos + ')</button>'
       : '<button class="btn" data-ir="/avisos"><span class="ico">🔔</span> Avisos: no hay</button>';
@@ -450,6 +459,11 @@
     } else if (!e.baja && e.pre && e.pre.vacia) {
       detalle = '<div class="detalle">Tacto del ' + fmt(e.pre.fechaTacto) + ': vacía</div>';
     }
+    if (!e.baja && e.malParto) {
+      const d = diasEntre(e.malParto.fecha, hoy());
+      detalle += '<div class="detalle">Mal parió el ' + fmt(e.malParto.fecha) + ' (' + haceTexto(d) + ')</div>' +
+        '<div class="alerta">Seguramente haya que venderla. Cuando la vendas, tocá <b>Venta</b>. Si vuelve a quedar preñada, cargá el tacto y sale de los avisos.</div>';
+    }
     if (!e.baja && e.parto) detalle += '<div class="detalle">Último parto: ' + fmt(e.parto.fecha) + '</div>';
     if (e.baja) {
       const d = detalleEvento(e.baja);
@@ -460,8 +474,8 @@
       ? '<div class="aviso-baja">Esta vaca está dada de baja. Sus datos quedan guardados. Si fue un error, tocá el registro de ' +
         TIPOS[e.baja.tipo].nombre.toLowerCase() + ' en el historial y borralo.</div>'
       : '<div class="grilla-ev">' +
-        ['gestacion', 'secado', 'paricion', 'muerte', 'venta'].map(t =>
-          '<button class="btn ' + TIPOS[t].color + (t === 'gestacion' ? ' ancho' : '') + '" data-ir="/vaca/' + v.id + '/nuevo/' + t + '">' +
+        ['gestacion', 'secado', 'paricion', 'aborto', 'muerte', 'venta'].map(t =>
+          '<button class="btn ' + TIPOS[t].color + (t === 'gestacion' || t === 'aborto' ? ' ancho' : '') + '" data-ir="/vaca/' + v.id + '/nuevo/' + t + '">' +
           '<span class="ico">' + TIPOS[t].icono + '</span>' + TIPOS[t].titulo + '</button>').join('') + '</div>';
 
     const hist = evs.map(ev =>
@@ -706,7 +720,7 @@
       '<h2>Sobre los datos</h2>' +
       '<p class="ayuda">Todo se guarda en este celular, aunque no haya internet. Para no perder nada, exportá a Excel una vez por semana y mandate el archivo por WhatsApp o mail.</p>' +
       '<p class="ayuda">Vacas cargadas: ' + vacasVigentes().length + ' · Registros: ' + datos.eventos.filter(e => !e.borrado).length + '</p>' +
-      '<p class="ayuda">Versión 7</p></main>';
+      '<p class="ayuda">Versión 8</p></main>';
   }
 
   // ================== Campos de cría (El 73, Melo) ==================
@@ -977,15 +991,17 @@
 
   // ================== Avisos ==================
   function calcularAvisos() {
-    const secar = [], parir = [];
+    const secar = [], parir = [], vender = [];
     for (const v of vacasVigentes()) {
       const e = estadoVaca(v);
+      if (!e.baja && e.malParto) vender.push({ v, e });
       if (e.baja || !e.pre || e.pre.vacia) continue;
       if (e.pre.faltan <= DIAS_AVISO_PARTO) parir.push({ v, e });
       if ((e.ordenio === 'ordene' || e.ordenio === 'nd') && e.pre.faltan <= DIAS_AVISO_SECADO) secar.push({ v, e });
     }
     const orden = (a, b) => a.e.pre.faltan - b.e.pre.faltan || compararCar(a.v.caravana, b.v.caravana);
-    return { secar: secar.sort(orden), parir: parir.sort(orden) };
+    vender.sort((a, b) => a.e.malParto.fecha.localeCompare(b.e.malParto.fecha) || compararCar(a.v.caravana, b.v.caravana));
+    return { secar: secar.sort(orden), parir: parir.sort(orden), vender };
   }
   function filaAviso(x) {
     const f = x.e.pre.faltan;
@@ -995,11 +1011,19 @@
       '<span class="est">Parto: ' + fmt(x.e.pre.fpp) + '<small>' + cuando + ' · ' + esc(x.e.principal) + '</small></span>' +
       '<span class="flecha">›</span></button></li>';
   }
+  function filaMalParto(x) {
+    const d = diasEntre(x.e.malParto.fecha, hoy());
+    return '<li><button class="fila tono-malparto" data-ir="/vaca/' + x.v.id + '">' +
+      '<span class="car">' + esc(x.v.caravana) + '</span>' +
+      '<span class="est">Mal parto: ' + fmt(x.e.malParto.fecha) + '<small>' + haceTexto(d) + ' · ' + esc(ORDENIO[x.e.ordenio]) + '</small></span>' +
+      '<span class="flecha">›</span></button></li>';
+  }
   function pantallaAvisos() {
     const av = calcularAvisos();
-    const seccion = (titulo, ayuda, lista, vacio) => '<h2>' + titulo + ' (' + lista.length + ')</h2><p class="ayuda">' + ayuda + '</p>' +
-      (lista.length ? '<ul class="lista">' + lista.map(filaAviso).join('') + '</ul>' : '<div class="vacio">' + vacio + '</div>');
+    const seccion = (titulo, ayuda, lista, vacio, fila) => '<h2>' + titulo + ' (' + lista.length + ')</h2><p class="ayuda">' + ayuda + '</p>' +
+      (lista.length ? '<ul class="lista">' + lista.map(fila || filaAviso).join('') + '</ul>' : '<div class="vacio">' + vacio + '</div>');
     return barra('', true) + '<main><h1 class="titulo">🔔 Avisos</h1>' +
+      (av.vender.length ? seccion('⚠️ Mal parto: para vender', 'Vacas que mal parieron. Cuando la vendas, entrá y tocá Venta. Si vuelve a quedar preñada, cargá el tacto y sale de la lista.', av.vender, '', filaMalParto) : '') +
       seccion('🐮 Por parir', 'Vacas a las que les faltan ' + DIAS_AVISO_PARTO + ' días o menos para el parto.', av.parir, 'Ninguna vaca por parir.') +
       seccion('🥛 Hay que secar', 'Vacas en ordeñe a las que les faltan ' + DIAS_AVISO_SECADO + ' días o menos para el parto. Cuando la seques, entrá y tocá Secado.', av.secar, 'No hay vacas para secar.') +
       '<p class="ayuda">Las fechas de parto se calculan con el último tacto. Si una ya parió, cargá la Parición y sale de la lista.</p>' +
@@ -1052,6 +1076,7 @@
   function tipoDeTexto(t) {
     t = normTxt(t);
     if (t.startsWith('gest') || t.startsWith('tacto')) return 'gestacion';
+    if (t.startsWith('mal') || t.startsWith('abort')) return 'aborto';
     if (t.startsWith('sec')) return 'secado';
     if (t.startsWith('pari') || t.startsWith('parto')) return 'paricion';
     if (t.startsWith('muer') || t.startsWith('muri')) return 'muerte';
@@ -1387,7 +1412,7 @@
       ['118', 'ordene', 2, 8, { obs: 'Pezón trasero izquierdo ciego' }], ['119', 'ordene', 1, 45], ['120', 'ordene', 2, null, { dpp: 12 }],
       ['121', 'vaquillona', 0, 100], ['122', 'vaquillona', 0, 20], ['123', 'vaquillona', 0, null], ['124', 'vaquillona', 0, 190],
       ['A12', 'ordene', 3, 135], ['B7', 'ordene', 2, null, { dpp: 210, vacia: true }], ['1305', 'ordene', 1, 58],
-      ['1306', 'ordene', 0, null], ['125', 'ordene', 2, null, { venta: true }], ['126', 'ordene', 4, null, { muerte: true }],
+      ['1306', 'ordene', 0, null], ['127', 'ordene', 2, null, { dpp: 200, malparto: 6 }], ['125', 'ordene', 2, null, { venta: true }], ['126', 'ordene', 4, null, { muerte: true }],
     ];
     for (const [car, inicial, partosPrevios, faltan, op] of plantillas) {
       const o = op || {};
@@ -1420,6 +1445,10 @@
         }
       }
       if (o.vacia) evento(v.id, 'gestacion', sumarDias(H, -entre(5, 20)), { meses: 0, obs: 'Revisar con el veterinario' });
+      if (o.malparto) {
+        evento(v.id, 'gestacion', sumarDias(H, -(o.malparto + 50)), { meses: 2 });
+        evento(v.id, 'aborto', sumarDias(H, -o.malparto), { obs: 'Perdió el ternero de 4 meses' });
+      }
       if (o.venta) evento(v.id, 'venta', sumarDias(H, -45), { precio: 850000, comprador: 'Remate feria', obs: 'Baja producción' });
       if (o.muerte) evento(v.id, 'muerte', sumarDias(H, -20), { causa: 'Neumonía' });
     }
